@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ngblock | PextureTack</title>
+<style>
+  :root { --papier:#1d4e89; --linie:rgba(255,255,255,.09); --tinte:#f2f7ff; --knopf:#ffd447; }
+  * { box-sizing:border-box; margin:0; }
+  body {
+    min-height:100vh; display:grid; place-items:center; padding:24px;
+    color:var(--tinte); font:17px/1.6 system-ui, sans-serif;
+    background:var(--papier);
+    background-image:linear-gradient(var(--linie) 1px, transparent 1px),
+                     linear-gradient(90deg, var(--linie) 1px, transparent 1px);
+    background-size:24px 24px;
+  }
+  main { width:100%; max-width:520px; border:2px solid var(--tinte); padding:28px; background:var(--papier); }
+  h1 { font:700 2.2rem/1.15 ui-monospace, Menlo, Consolas, monospace; margin-bottom:16px; overflow-wrap:anywhere; }
+  img { display:block; width:100%; margin-bottom:16px; border:1px solid var(--tinte); }
+  input, button { display:block; width:100%; font:inherit; border:0; }
+  input { margin-top:24px; padding:12px; }
+  button {
+    margin-top:8px; cursor:pointer; padding:14px; text-align:center;
+    background:var(--knopf); color:#10233f; font-weight:700; text-decoration:none;
+  }
+  button:hover { filter:brightness(1.08); }
+  button:focus-visible { outline:3px solid var(--tinte); outline-offset:3px; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Vorschaubild: preview.png daneben legen. Fehlt es, wird es ausgeblendet. -->
+  <img src="preview.png" alt="Die neuen Item-Texturen im Überblick" onerror="this.remove()">
+
+  <!-- Hier Name und Beschreibung ändern -->
+  <h1>PextureTack</h1>
+  <p>98 neue Item-Texturen für Minecraft Java ab Version 26.1.</p>
+
+  <form id="f">
+    <input id="pw" type="password" placeholder="Passwort" aria-label="Passwort" required>
+    <button>PextureTack herunterladen</button>
+    <p id="msg" role="status"></p>
+  </form>
+</main>
+<script>
+f.onsubmit = async e => {
+  e.preventDefault();
+  msg.textContent = 'Entschlüssle …';
+  try {
+    const r = await fetch('PextureTack.enc');
+    if (!r.ok) { msg.textContent = 'Datei nicht gefunden.'; return; }
+    const d = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.value), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:d.slice(0,16), iterations:600000},
+      base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    const zip = await crypto.subtle.decrypt({name:'AES-GCM', iv:d.slice(16,28)}, key, d.slice(28));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([zip], {type:'application/zip'}));
+    a.download = 'PextureTack.zip';
+    a.click();
+    msg.textContent = 'Download gestartet.';
+  } catch { msg.textContent = 'Falsches Passwort oder Ladefehler.'; }
+};
+</script>
+</body>
+</html>
+
