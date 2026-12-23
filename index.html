@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ngblock.de – Wartungsarbeiten</title>
+<style>
+:root{color-scheme:dark;--bg:#161618;--ink:#d8d8dc;--soft:#8b8b93;--line:#2e2e33}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;text-align:center}
+main{max-width:352px;margin:auto;padding:48px 16px}
+h1{font-size:1.6rem;font-weight:600;margin:0}
+h2{font-size:.95rem;font-weight:600;margin:40px 0 8px}
+p,small{color:var(--soft)}
+a{color:var(--ink)}
+button,input{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 14px}
+button{cursor:pointer}
+button:hover{border-color:var(--soft)}
+input{text-align:center}
+:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+nav{display:flex;gap:8px;justify-content:center;margin:24px 0 8px}
+nav button{border-color:transparent;color:var(--soft)}
+nav button.on{border-color:var(--line);background:#222226;color:var(--ink)}
+canvas{display:block;margin:auto;width:100%;max-width:320px;border:1px solid var(--line);border-radius:6px;touch-action:none}
+.pad{display:flex;gap:6px;justify-content:center}
+ol{list-style-position:inside;padding:0;color:var(--soft)}
+footer{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;color:var(--soft)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Wartungsarbeiten</h1><p>ngblock.de ist bald wieder da.</p></header>
+<input id="name" maxlength="12" placeholder="Dein Name" aria-label="Dein Name" >
+<nav>
+<button data-g="snake" class="on">Snake</button>
+<button data-g="blocks">Blöcke</button>
+<button data-g="flyer">Flieger</button>
+</nav>
+<p id="status" aria-live="polite"></p>
+<canvas id="c" width="320" height="320"></canvas>
+<p class="pad" id="pad"><button data-d="-1,0" aria-label="Links">◀</button><button data-d="0,-1" aria-label="Hoch">▲</button><button data-d="0,1" aria-label="Runter">▼</button><button data-d="1,0" aria-label="Rechts">▶</button></p>
+<p><button id="start">Start</button></p>
+<h2>Bestenliste</h2>
+<ol id="board"></ol>
+<small>Bestenliste ist öffentlich. Pro Name zählt der beste Score.</small>
+<footer>Kontakt: <a href="mailto:mail@ngblock.de">mail@ngblock.de</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), x=$('c').getContext('2d');
+let game='snake', timer=null, score=0, data={name:''};
+try{Object.assign(data,JSON.parse(localStorage.getItem('wartung')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('wartung',JSON.stringify(data))}catch(e){}};
+$('name').value=data.name;
+$('name').oninput=e=>{data.name=e.target.value;store()};
+const say=t=>$('status').textContent=t;
+const rect=(a,b,w,h,c)=>{x.fillStyle=c||getComputedStyle(document.body).color;x.fillRect(a,b,w,h)};
+const point=n=>{score+=n;say(`Punkte: ${score}`)};
+const held={};
+
+let body,dir,next,food, px,ball,bricks, y,vy,pipes,t;
+function spawn(){do food=[Math.random()*16|0,Math.random()*16|0];while(body.some(p=>p[0]===food[0]&&p[1]===food[1]))}
+const wall=()=>Array.from({length:32},(_,i)=>[i%8*40+2,32+(i>>3)*18]);
+
+const games={
+  snake:{ms:120,hint:'Pfeiltasten oder Buttons',
+    init(){body=[[8,8],[7,8],[6,8]];dir=next=[1,0];spawn()},
+    step(){
+      dir=next;
+      const h=[body[0][0]+dir[0],body[0][1]+dir[1]], eat=h[0]===food[0]&&h[1]===food[1];
+      if(h.some(v=>v<0||v>15)||body.slice(0,eat?body.length:-1).some(p=>p[0]===h[0]&&p[1]===h[1]))return false;
+      body.unshift(h);
+      if(eat){point(1);spawn()}else body.pop();
+    },
+    draw(){rect(food[0]*20+2,food[1]*20+2,16,16,'#7dbb8a');body.forEach(p=>rect(p[0]*20+1,p[1]*20+1,18,18))}
+  },
+  blocks:{ms:16,hint:'Maus, Finger oder Pfeiltasten',
+    init(){px=128;ball={x:160,y:280,dx:2,dy:-3};bricks=wall()},
+    step(){
+      px=Math.max(0,Math.min(256,px+((held.ArrowRight?1:0)-(held.ArrowLeft?1:0))*5));
+      const b=ball;b.x+=b.dx;b.y+=b.dy;
+      if(b.x<4||b.x>316)b.dx*=-1;
+      if(b.y<4)b.dy*=-1;
+      if(b.dy>0&&b.y>=296&&b.y<=304&&b.x>px-4&&b.x<px+68){b.dy*=-1;b.dx=(b.x-px-32)/9}
+      const i=bricks.findIndex(([a,c])=>b.x>a-4&&b.x<a+40&&b.y>c-4&&b.y<c+18);
+      if(i>=0){bricks.splice(i,1);b.dy*=-1;point(1);if(!bricks.length){bricks=wall();b.x=160;b.y=280;b.dy=-Math.abs(b.dy)-.5}}
+      if(b.y>320)return false;
+    },
+    draw(){bricks.forEach(([a,b])=>rect(a,b,36,14));rect(px,300,64,8);rect(ball.x-4,ball.y-4,8,8,'#7dbb8a')}
+  },
+  flyer:{ms:16,hint:'Klicken, tippen oder Leertaste',
+    init(){y=150;vy=-4;pipes=[];t=0},
+    step(){
+      vy+=.25;y+=vy;
+      if(t++%110===0)pipes.push({x:320,g:40+Math.random()*130});
+      for(const p of pipes){
+        p.x-=2;
+        if(p.x===44)point(1);
+        if(p.x<94&&p.x+36>80&&(y<p.g||y+14>p.g+110))return false;
+      }
+      pipes=pipes.filter(p=>p.x>-36);
+      if(y<0||y>306)return false;
+    },
+    draw(){pipes.forEach(p=>{rect(p.x,0,36,p.g);rect(p.x,p.g+110,36,320)});rect(80,y,14,14,'#7dbb8a')}
+  }
+};
+
+const API=''; // hier deine Worker-Adresse eintragen
+function list(rows,empty){
+  $('board').replaceChildren(...(rows.length?rows:[null]).map(s=>{
+    const li=document.createElement('li');
+    li.textContent=s?`${s.n}: ${s.v}`:empty;
+    return li;
+  }));
+}
+async function board(){
+  const g=game;
+  if(!API)return list([],'Bestenliste noch nicht eingerichtet.');
+  list([],'Lädt …');
+  try{
+    const r=await fetch(`${API}?game=${g}`);
+    if(!r.ok)throw 0;
+    const rows=await r.json();
+    if(g===game)list(rows,'Noch kein Score. Leg vor!');
+  }catch(e){if(g===game)list([],'Bestenliste gerade nicht erreichbar.')}
+}
+async function submit(g,v){
+  if(!API)return;
+  try{
+    const r=await fetch(API,{method:'POST',body:JSON.stringify({game:g,name:data.name,score:v})});
+    if(!r.ok)throw 0;
+    board();
+  }catch(e){say(`Game over: ${v} Punkte (nicht gespeichert)`)}
+}
+const draw=()=>{x.clearRect(0,0,320,320);games[game].draw()};
+function stop(){clearInterval(timer);timer=null}
+function start(){
+  stop();score=0;games[game].init();say('Punkte: 0');draw();
+  timer=setInterval(()=>{
+    if(games[game].step()===false){
+      stop();say(`Game over: ${score} Punkte`);
+      if(score)submit(game,score);
+      return;
+    }
+    draw();
+  },games[game].ms);
+}
+function pick(g){
+  stop();game=g;games[g].init();draw();say(games[g].hint);board();
+  $('pad').hidden=g!=='snake';
+  document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',o.dataset.g===g));
+}
+const turn=(a,b)=>{if(a!==-dir[0]||b!==-dir[1])next=[a,b]};
+$('start').onclick=e=>{e.target.blur();start()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>pick(b.dataset.g));
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(timer)turn(...b.dataset.d.split(',').map(Number))});
+$('c').onpointerdown=()=>{if(game==='flyer'&&timer)vy=-4.5};
+$('c').onpointermove=e=>{if(game==='blocks'&&timer){const r=$('c').getBoundingClientRect();px=Math.max(0,Math.min(256,(e.clientX-r.left)*320/r.width-32))}};
+addEventListener('keydown',e=>{
+  if(!timer||!(e.key===' '||e.key.startsWith('Arrow')))return;
+  e.preventDefault();held[e.key]=true;
+  if(game==='flyer'&&!e.repeat&&(e.key===' '||e.key==='ArrowUp'))vy=-4.5;
+  const d={ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0]}[e.key];
+  if(game==='snake'&&d)turn(...d);
+});
+addEventListener('keyup',e=>held[e.key]=false);
+pick('snake');
+</script>
+</body>
+</html>
